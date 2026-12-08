@@ -1788,7 +1788,7 @@ function getAdjacentSuggestion(proc) {
     const timeOption = document.querySelector('input[name="timeOption"]:checked').value;
     const startHour = timeOption === '7:30' ? 7.5 : 7;
     const ignoreAdjacent = document.getElementById('ignoreAdjacentCheckbox').checked;
-    const bufferMinutes = ignoreAdjacent ? 0 : 1;
+    const bufferMinutes = 1;
     const showMore = document.getElementById('showMoreSuggestionsCheckbox').checked;
     const maxMorning = showMore ? 3 : 2;
     const maxAfternoon = showMore ? 3 : 1;
@@ -2089,7 +2089,9 @@ function displayMachineAdjacent() {
             const e = g.joinEnd.has(p.rowIndex) ? `<b>${p.displayEnd}</b>` : p.displayEnd;
             html += `
             <tr class="error-row">
-                ${index === 0 ? `<td rowspan="${list.length}">${g.machineCode}</td>` : ''}
+                ${index === 0 ? `<td rowspan="${list.length}">${g.machineCode}<br/>
+    <button class="btn" style="margin-top:6px;padding:4px 10px;font-size:12px"
+        onclick="showMachineFreeTimeDetail('${g.machineCode}', '${g.date}')">Giờ còn trống</button></td>` : ''}
                 <td>${p.patientName} [<font color="red">${p.patientAge}</font>]<br/>${p.patientId}</td>
                 <td>${p.procedure}</td>
                 <td><center>${g.date}<br/>${s} → ${e}</center></td>
@@ -2514,7 +2516,9 @@ function displayMachineConflicts() {
         conflict.conflictProcedures.forEach((proc, index) => {
             html += `
             <tr class="error-row">
-                ${index === 0 ? `<td rowspan="${conflict.conflictProcedures.length}">${conflict.machineCode}</td>` : ''}
+                ${index === 0 ? `<td rowspan="${conflict.conflictProcedures.length}">${conflict.machineCode}<br/>
+    <button class="btn" style="margin-top:6px;padding:4px 10px;font-size:12px"
+        onclick="showMachineFreeTimeDetail('${conflict.machineCode}', '${conflict.date}')">Giờ còn trống</button></td>` : ''}
                 <td>${proc.patientName} [<font color="red">${proc.patientAge}</font>]<br/>${proc.patientId}</td>
                 <td>${proc.procedure}</td>
                 <td><center>${conflict.date}<br/>${proc.displayStart} → ${proc.displayEnd}</center></td>
@@ -2682,7 +2686,9 @@ function displayFilteredMachineConflicts(filteredConflicts) {
         conflict.conflictProcedures.forEach((proc, index) => {
             html += `
             <tr class="error-row">
-                ${index === 0 ? `<td rowspan="${conflict.conflictProcedures.length}">${conflict.machineCode}</td>` : ''}
+                ${index === 0 ? `<td rowspan="${conflict.conflictProcedures.length}">${conflict.machineCode}<br/>
+    <button class="btn" style="margin-top:6px;padding:4px 10px;font-size:12px"
+        onclick="showMachineFreeTimeDetail('${conflict.machineCode}', '${conflict.date}')">Giờ còn trống</button></td>` : ''}
                 <td>${proc.patientName} [<font color="red">${proc.patientAge}</font>]<br/>${proc.patientId}</td>
                 <td>${proc.procedure}</td>
                 <td><center>${conflict.date}<br/>${proc.displayStart} → ${proc.displayEnd}</center></td>
@@ -3205,7 +3211,7 @@ function generateTimeSuggestions(procedures) {
     const timeOption = document.querySelector('input[name="timeOption"]:checked').value;
     const startHour = timeOption === '7:30' ? 7.5 : 7;
     const ignoreAdjacent = document.getElementById('ignoreAdjacentCheckbox').checked;
-    const bufferMinutes = ignoreAdjacent ? 0 : 1;
+    const bufferMinutes = 1;
     const showMoreSuggestions = document.getElementById('showMoreSuggestionsCheckbox').checked;
     
     // Số khung giờ tối đa mỗi buổi (nếu chọn 6 khung thì 3 sáng + 3 chiều)
@@ -3283,7 +3289,7 @@ function findAvailableSlots(startTime, endTime, duration, procedures, maxSlots) 
     const slots = [];
     let currentTime = startTime;
     const ignoreAdjacent = document.getElementById('ignoreAdjacentCheckbox').checked;
-    const bufferMinutes = ignoreAdjacent ? 0 : 1;
+    const bufferMinutes = 1;
     
     while (currentTime + duration <= endTime && slots.length < maxSlots) {
         if (!hasTimeConflict(currentTime, duration, procedures)) {
@@ -3464,7 +3470,9 @@ filteredProcedures.forEach(proc => {
                 <td>${proc.procedure}</td>
                 <td><center>${proc.date}<br/>${proc.displayStart} - ${proc.displayEnd}</center></td>
                 <td class="doctor-column">${proc.doctor}</td>
-                <td>${proc.operator.replace(/,/g, '')}</td>
+                                <td>${proc.operator.replace(/,/g, '')}<br/>
+                    <button class="btn" style="margin-top:6px;padding:4px 10px;font-size:12px"
+                        onclick="showFreeTimeDetail(\`${proc.operator}\`, \`${proc.date}\`)">Giờ còn trống</button></td>
                 <td class="time-suggestion">${proc.suggestion || 'Không có xung đột'}</td>
             `;
             resultBody.appendChild(row);
@@ -4234,7 +4242,9 @@ function calculateAvailability() {
 }
 
 
-function getFreeSlots(procedures, start, end) {
+// Trả về mảng khung giờ trống [{s, e}] (đơn vị giây).
+// e = PHÚT TRỐNG CUỐI CÙNG, không tính phút ca kế tiếp bắt đầu.
+function getFreeRanges(procedures, start, end) {
     const busy = procedures.map(p => ({
         start: p.start,
         end: p.end + ((p.procedureInfo?.buffer || 0) * 60)
@@ -4246,20 +4256,18 @@ function getFreeSlots(procedures, start, end) {
     let cursor = start;
 
     for (const b of busy) {
-        if (b.start > cursor && b.start > start && cursor < end) {
-            const freeStart = Math.max(cursor, start);
-            const freeEnd = Math.min(b.start, end);
-            if (freeEnd > freeStart) {
-                free.push(`${formatTime(freeStart)} - ${formatTime(freeEnd)}`);
-            }
-        }
-        cursor = Math.max(cursor, b.end);
+        // phút trống cuối = phút ngay trước phút bắt đầu của ca kế tiếp
+        const lastFree = Math.min(Math.floor(b.start / 60) * 60 - 60, end);
+        if (lastFree >= cursor) free.push({ s: cursor, e: lastFree });
+        cursor = Math.max(cursor, Math.ceil(b.end / 60) * 60);
     }
+    if (cursor < end) free.push({ s: cursor, e: end });
+    return free;
+}
 
-    if (cursor < end) {
-        free.push(`${formatTime(cursor)} - ${formatTime(end)}`);
-    }
-
+function getFreeSlots(procedures, start, end) {
+    const free = getFreeRanges(procedures, start, end).map(r =>
+        r.s === r.e ? formatTime(r.s) : `${formatTime(r.s)} - ${formatTime(r.e)}`);
     return free.length ? free.join('<br>') : '<i>Không còn trống</i>';
 }
 
@@ -4420,7 +4428,79 @@ function showProceduresForMachine(machine, date) {
 
 
 
+<!-- Popup giờ trống chi tiết -->
+<div id="freeTimeOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);z-index:10001" onclick="closeFreeTimePopup()">
+  <div onclick="event.stopPropagation()" style="position:relative;top:10%;left:50%;transform:translateX(-50%);background:#fff;color:#000;border:2px solid #3498db;padding:20px;border-radius:8px;box-shadow:0 5px 20px rgba(0,0,0,0.3);max-height:75vh;overflow:auto;font-family:Inter,sans-serif;max-width:560px">
+    <h3>Giờ còn trống</h3>
+    <div id="freeTimeContent"></div>
+    <br/>
+    <button class="btn" onclick="closeFreeTimePopup()">Đóng</button>
+  </div>
+</div>
+<script>
+function showFreeTimeDetail(operator, date) {
+    const list = allProcedures
+        .filter(p => p.operator === operator && p.date === date)
+        .sort((a, b) => a.start - b.start);
 
+    // cùng cơ chế với nút "Giờ trống"
+    const morning   = getFreeSlots(list, 7 * 3600, 11.5 * 3600);
+    const afternoon = getFreeSlots(list, 13.5 * 3600, 17 * 3600);
+
+    const procHtml = list.length
+        ? `<ul style="padding-left:20px;margin:6px 0 0">` + list.map(p =>
+            `<li><b>${p.patientName}</b> - ${p.procedure} (${p.displayStart} → ${p.displayEnd})</li>`
+          ).join('') + `</ul>`
+        : `<i>Không tìm thấy thủ thuật</i>`;
+
+    const td = 'border:1px solid #ccc;padding:8px;vertical-align:top;';
+    document.getElementById('freeTimeContent').innerHTML = `
+        <div><b>Người thực hiện:</b>
+            <a href="#" style="color:#3498db;font-weight:bold"
+               onclick="var d=document.getElementById('freeTimeProcList');d.style.display=(d.style.display==='none'?'block':'none');return false;">${operator.replace(/,/g, '')}</a>
+            <small>(bấm để xem thủ thuật trong ngày)</small>
+        </div>
+        <div id="freeTimeProcList" style="display:none;margin:8px 0;padding:8px;background:#f4f8fc;border-radius:6px">${procHtml}</div>
+        <div style="margin:6px 0 10px"><b>Ngày:</b> ${date}</div>
+        <table style="width:100%;border-collapse:collapse">
+            <tr><th style="${td}background:#eef4fa">Buổi sáng</th><th style="${td}background:#eef4fa">Buổi chiều</th></tr>
+            <tr><td style="${td}">${morning}</td><td style="${td}">${afternoon}</td></tr>
+        </table>`;
+    document.getElementById('freeTimeOverlay').style.display = 'block';
+}
+function showMachineFreeTimeDetail(machine, date) {
+    const list = (window.allMachineProcedures || [])
+        .filter(p => p.machineCode === machine && p.date === date)
+        .sort((a, b) => a.start - b.start);
+
+    const morning   = getFreeSlots(list, 7 * 3600, 11.5 * 3600);
+    const afternoon = getFreeSlots(list, 13.5 * 3600, 17 * 3600);
+
+    const procHtml = list.length
+        ? `<ul style="padding-left:20px;margin:6px 0 0">` + list.map(p =>
+            `<li><b>${p.patientName}</b> - ${p.procedure} (${p.displayStart} → ${p.displayEnd})</li>`
+          ).join('') + `</ul>`
+        : `<i>Không tìm thấy thủ thuật</i>`;
+
+    const td = 'border:1px solid #ccc;padding:8px;vertical-align:top;';
+    document.getElementById('freeTimeContent').innerHTML = `
+        <div><b>Máy:</b>
+            <a href="#" style="color:#3498db;font-weight:bold"
+               onclick="var d=document.getElementById('freeTimeProcList');d.style.display=(d.style.display==='none'?'block':'none');return false;">${machine}</a>
+            <small>(bấm để xem thủ thuật trong ngày)</small>
+        </div>
+        <div id="freeTimeProcList" style="display:none;margin:8px 0;padding:8px;background:#f4f8fc;border-radius:6px">${procHtml}</div>
+        <div style="margin:6px 0 10px"><b>Ngày:</b> ${date}</div>
+        <table style="width:100%;border-collapse:collapse">
+            <tr><th style="${td}background:#eef4fa">Buổi sáng</th><th style="${td}background:#eef4fa">Buổi chiều</th></tr>
+            <tr><td style="${td}">${morning}</td><td style="${td}">${afternoon}</td></tr>
+        </table>`;
+    document.getElementById('freeTimeOverlay').style.display = 'block';
+}
+function closeFreeTimePopup() {
+    document.getElementById('freeTimeOverlay').style.display = 'none';
+}
+</script>
 <script>
 function renderHerbList() {
     const tbody = document.getElementById('herbTableBody');
